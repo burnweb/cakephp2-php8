@@ -384,9 +384,14 @@ class PaginatorComponent extends Component {
 			$options['order'] = $object->order;
 		}
 
+		if (isset($options['sort']) && !is_string($options['sort'])) {
+			// Non-scalar sort (e.g. ?sort[]=x) cannot be used as an array key on PHP 8: ignore it.
+			unset($options['sort'], $options['direction']);
+		}
+
 		if (isset($options['sort'])) {
 			$direction = null;
-			if (isset($options['direction'])) {
+			if (isset($options['direction']) && is_string($options['direction'])) {
 				$direction = strtolower($options['direction']);
 			}
 			if (!in_array($direction, array('asc', 'desc'))) {

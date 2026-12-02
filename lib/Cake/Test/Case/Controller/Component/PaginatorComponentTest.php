@@ -1113,6 +1113,40 @@ class PaginatorComponentTest extends CakeTestCase {
 	}
 
 /**
+ * test that a non-scalar sort (e.g. ?sort[]=x) is ignored instead of raising a TypeError.
+ *
+ * @return void
+ */
+	public function testValidateSortArraySortIgnored() {
+		$model = $this->getMock('Model');
+		$model->alias = 'model';
+		$model->expects($this->any())->method('hasField')->will($this->returnValue(true));
+
+		$options = array('sort' => array('something'), 'direction' => 'desc');
+		$result = $this->Paginator->validateSort($model, $options);
+
+		$this->assertArrayNotHasKey('sort', $result);
+		$this->assertArrayNotHasKey('direction', $result);
+		$this->assertArrayNotHasKey('order', $result);
+	}
+
+/**
+ * test that a non-scalar direction falls back to asc instead of raising a TypeError.
+ *
+ * @return void
+ */
+	public function testValidateSortArrayDirection() {
+		$model = $this->getMock('Model');
+		$model->alias = 'model';
+		$model->expects($this->any())->method('hasField')->will($this->returnValue(true));
+
+		$options = array('sort' => 'something', 'direction' => array('desc'));
+		$result = $this->Paginator->validateSort($model, $options);
+
+		$this->assertEquals('asc', $result['order']['model.something']);
+	}
+
+/**
  * Test that a really large page number gets clamped to the max page size.
  *
  * @return void
