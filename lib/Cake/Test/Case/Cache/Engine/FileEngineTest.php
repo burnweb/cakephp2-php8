@@ -225,6 +225,28 @@ class FileEngineTest extends CakeTestCase {
 	}
 
 /**
+ * test that clearing expired files does not fail when a file is removed by another
+ * process after it was opened but before its mtime is read.
+ *
+ * @return void
+ */
+	public function testClearDirectorySkipsFilesRemovedConcurrently() {
+		stream_wrapper_register('cakevanishing', 'FileEngineVanishingFilesStream');
+		try {
+			Cache::config('file_test', array('engine' => 'File', 'duration' => 1, 'prefix' => 'cake_'));
+			$engine = Cache::engine('file_test');
+			$method = new ReflectionMethod($engine, '_clearDirectory');
+			if (PHP_VERSION_ID < 80100) {
+				$method->setAccessible(true);
+			}
+			$method->invoke($engine, 'cakevanishing://cache/', time(), time() - 1);
+			$this->assertSame(array('cake_gone'), FileEngineVanishingFilesStream::$opened);
+		} finally {
+			stream_wrapper_unregister('cakevanishing');
+		}
+	}
+
+/**
  * test that clear() doesn't wipe files not in the current engine's prefix.
  *
  * @return void
@@ -568,4 +590,59 @@ class FileEngineTest extends CakeTestCase {
 		$result = Cache::add('test_add_key', 'test data 2', 'file_test');
 		$this->assertFalse($result);
 	}
+}
+
+/**
+ * Stream wrapper listing one cache file that can be opened but no longer stat()'ed,
+ * as when another request deletes it in the middle of a garbage collection.
+ */
+class FileEngineVanishingFilesStream {
+
+	public static $opened = array();
+
+	public $context;
+
+	protected $_listed = false;
+
+	public function dir_opendir($path, $options) {
+		$this->_listed = false;
+		return true;
+	}
+
+	public function dir_readdir() {
+		if ($this->_listed) {
+			return false;
+		}
+		$this->_listed = true;
+		return 'cake_gone';
+	}
+
+	public function dir_closedir() {
+		return true;
+	}
+
+	public function stream_open($path, $mode, $options, &$opened_path) {
+		self::$opened[] = basename($path);
+		return true;
+	}
+
+	public function stream_read($count) {
+		return '';
+	}
+
+	public function stream_eof() {
+		return true;
+	}
+
+	public function stream_stat() {
+		return array();
+	}
+
+	public function url_stat($path, $flags) {
+		if (rtrim($path, '/') === 'cakevanishing://cache') {
+			return array('mode' => 040755, 'mtime' => time());
+		}
+		return false;
+	}
+
 }

@@ -283,12 +283,17 @@ class FileEngine extends CacheEngine {
 			}
 
 			if ($threshold) {
-				$mtime = $file->getMTime();
+				try {
+					$mtime = $file->getMTime();
 
-				if ($mtime > $threshold) {
+					if ($mtime > $threshold) {
+						continue;
+					}
+					$expires = (int)$file->current();
+				} catch (Exception $e) {
+					// The file was removed by a concurrent request after it was opened: nothing left to clear.
 					continue;
 				}
-				$expires = (int)$file->current();
 
 				if ($expires > $now) {
 					continue;
